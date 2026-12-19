@@ -1,0 +1,40 @@
+"""Parámetros del trabajo. Todos los scripts los leen de aquí."""
+
+from pathlib import Path
+
+# Carpetas (Git las ignora: los datos se descargan y las figuras se generan)
+RAIZ = Path(__file__).parent
+FRENCH = RAIZ / "data" / "raw" / "french"
+FRED = RAIZ / "data" / "raw" / "fred_md"
+PREPARADOS = RAIZ / "data" / "preparados"
+FIGURAS = RAIZ / "figuras"
+
+# Periodos (apartado 3.1.5). Son los meses de la rentabilidad que se predice
+DESCUBRIMIENTO = ("1970-01", "1999-12")
+HOLDOUT = ("2000-01", "2026-09")
+PRIMER_BLOQUE = 1975        # primer año de prueba de la validación (apartado 3.3.3)
+ANOS_BLOQUE = 5
+
+# Última vintage de FRED-MD: es la que se usa en el descubrimiento (apartado 3.1.4)
+ULTIMA_VINTAGE = "2026-10"
+
+# Preparación de las variables (apartado 3.1.6)
+MIN_MESES = 120             # diez años de historia antes del primer z-score
+PERCENTILES = (0.01, 0.99)  # límites de la winsorización
+MESES_SUAVIZADO = 3
+RETRASO = 1                 # meses de retraso de publicación de FRED-MD
+
+# Series sin diez años de datos al inicio del descubrimiento (apartado 3.1.6)
+SERIES_EXCLUIDAS = [
+    "UMCSENTx",       # sentimiento del consumidor
+    "ACOGNO",         # pedidos de bienes de consumo
+    "TWEXAFEGSMTHx",  # tipo de cambio efectivo del dólar
+    "VIXCLSx",        # VIX
+    "ANDENOx",        # pedidos de bienes de equipo no militares
+]
+
+# Variables núcleo (apartado 3.2.1)
+DIAS_VOLATILIDAD = 126      # unos seis meses de días hábiles
+DIAS_POR_MES = 21           # pasa la volatilidad diaria a mensual
+MESES_TENDENCIA = 12        # rentabilidad reciente del factor
+MESES_MERCADO = 24          # rentabilidad del mercado que define el mercado bajista
