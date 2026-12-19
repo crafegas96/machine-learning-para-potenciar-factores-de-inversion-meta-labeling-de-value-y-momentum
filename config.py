@@ -62,3 +62,7 @@ SOMBRAS_PODA = [60, 120, 180]   # meses que se desplazan los tres compuestos som
 
 # Estrategia (apartado 3.3.8)
 COSTE = 0.10                # 10 puntos básicos por cambiar toda la posición, en porcentaje
+
+# Control del sobreajuste (apartados 3.4.3 a 3.4.5)
+PRUEBAS_CRIBADO = 293       # contrastes de las tres primeras versiones del cribado
+BLOQUES_PBO = 16            # partes en que se dividen los 300 meses para la PBO

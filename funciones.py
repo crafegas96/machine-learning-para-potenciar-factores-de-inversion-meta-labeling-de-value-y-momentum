@@ -10,7 +10,7 @@ import zipfile
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
-from scipy.stats import norm
+from scipy.stats import kurtosis, norm, skew
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
@@ -391,3 +391,25 @@ def ledoit_wolf(a, b):
     modelo = sm.OLS(diferencia, np.ones(len(diferencia))).fit(
         cov_type="HAC", cov_kwds={"maxlags": retardos(len(diferencia))})
     return modelo.params[0] * np.sqrt(12), modelo.pvalues[0]
+
+
+# ---------------------------------------------------------------------------
+# Deflated Sharpe Ratio (apartado 3.4.4)
+# ---------------------------------------------------------------------------
+
+def sharpe_maximo_por_azar(varianza, n):
+    """Sharpe mensual del mejor de n intentos si ninguno tuviera capacidad (ecuación 3.4.1)."""
+    g = np.euler_gamma          # constante de Euler-Mascheroni, 0,5772
+    return np.sqrt(varianza) * ((1 - g) * norm.ppf(1 - 1 / n) + g * norm.ppf(1 - 1 / (n * np.e)))
+
+
+def dsr(r, varianza, n):
+    """Probabilidad de que el Sharpe verdadero supere el máximo por azar (ecuación 3.4.2).
+
+    `varianza` es la de los Sharpe mensuales de los intentos y `n`, el número de intentos.
+    """
+    s = r.mean() / r.std()                              # Sharpe mensual
+    asimetria, curtosis = skew(r), kurtosis(r, fisher=False)    # una normal tiene curtosis 3
+    # El Sharpe se estima peor si hay pérdidas extremas: la asimetría y la curtosis lo corrigen
+    error = np.sqrt(1 - asimetria * s + (curtosis - 1) / 4 * s ** 2)
+    return norm.cdf((s - sharpe_maximo_por_azar(varianza, n)) * np.sqrt(len(r) - 1) / error)
