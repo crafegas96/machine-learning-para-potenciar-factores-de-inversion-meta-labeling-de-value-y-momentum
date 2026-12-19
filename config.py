@@ -42,3 +42,14 @@ MESES_MERCADO = 24          # rentabilidad del mercado que define el mercado baj
 # Cribado y sombras circulares (apartados 3.2.2 y 3.3.5)
 MIN_DESPLAZAMIENTO = 36     # desplazamiento mínimo de las sombras, en meses
 MIN_MESES_TERCILES = 60     # historia mínima para calcular los cortes de los terciles
+
+# Meta-modelos (apartados 3.3.3 a 3.3.6). Se fijaron antes de estimar los modelos
+PURGA = 1                   # meses que se dejan fuera entre entrenamiento y prueba
+C_L2 = 1.0                  # penalización de la logística L2 (más pequeño, más penalización)
+GBM = {
+    "n_estimators": 100,    # número de árboles
+    "max_depth": 2,         # niveles de cada árbol
+    "min_samples_leaf": 20, # meses como mínimo en cada hoja
+    "learning_rate": 0.05,  # cuánto corrige cada árbol a los anteriores
+    "random_state": 0,      # semilla fija, para que el resultado se pueda repetir
+}

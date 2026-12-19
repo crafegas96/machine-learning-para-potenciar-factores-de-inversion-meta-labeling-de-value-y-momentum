@@ -9,6 +9,9 @@ import zipfile
 
 import numpy as np
 import pandas as pd
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
 
 import config as c
 
@@ -191,6 +194,68 @@ def normalizar_nucleo(v):
     z["bajista"] = v["bajista"]
     z["bajista_x_vol"] = v["bajista"] * z["Mkt_vol"]        # cero fuera del mercado bajista
     return z
+
+
+# ---------------------------------------------------------------------------
+# Meta-modelos y validación (apartado 3.3)
+# ---------------------------------------------------------------------------
+
+def datos_del_modelo(factor):
+    """Tabla para entrenar el meta-modelo de un factor, una fila por mes.
+
+    La fila de un mes tiene su rentabilidad, que es lo que se predice, y las
+    variables del mes anterior, que son las que se conocen al decidir.
+    """
+    tabla = pd.DataFrame({"r": cargar("factores.csv")[factor]})
+    # Meta-etiqueta: 1 si la rentabilidad es positiva y 0 si no
+    tabla["y"] = (tabla["r"] > 0).astype(int)
+    # Peso: tamaño de la rentabilidad entre la volatilidad del factor. Solo para entrenar
+    tabla["peso"] = tabla["r"].abs() / cargar("nucleo.csv")[f"{factor}_vol"].shift(1)
+    tabla["ret12"] = cargar("nucleo_z.csv")[f"{factor}_ret12"].shift(1)
+    return tabla
+
+
+def predecir(entrenamiento, prueba, variables, modelo):
+    """Entrena un modelo y devuelve la probabilidad de cada mes de prueba.
+
+    Modelos: "tasa base" (sin variables), "logistica", "logistica L2" y "gbm".
+    """
+    y = entrenamiento["y"]
+    pesos = entrenamiento["peso"] / entrenamiento["peso"].mean()        # media igual a 1
+    if modelo == "tasa base":
+        return np.average(y, weights=pesos)         # proporción de meses positivos
+
+    X, X_prueba = entrenamiento[variables], prueba[variables]
+    if modelo == "gbm":
+        clasificador = GradientBoostingClassifier(**c.GBM)
+    else:
+        # Misma escala para todas las variables, calculada solo con el entrenamiento
+        media, desviacion = X.mean(), X.std(ddof=0)
+        X, X_prueba = (X - media) / desviacion, (X_prueba - media) / desviacion
+        # Con C infinito no hay penalización
+        clasificador = LogisticRegression(C=c.C_L2 if modelo == "logistica L2" else np.inf,
+                                          max_iter=1000)
+    clasificador.fit(X, y, sample_weight=pesos)
+    return clasificador.predict_proba(X_prueba)[:, 1]       # columna 1: probabilidad de y = 1
+
+
+def walk_forward(tabla, variables, modelo, primer_ano=c.PRIMER_BLOQUE, purga=c.PURGA):
+    """Predice cada bloque de cinco años con un modelo entrenado solo con el pasado."""
+    bloques = []
+    for ano in range(primer_ano, tabla.index[-1].year + 1, c.ANOS_BLOQUE):
+        # El entrenamiento crece en cada bloque y acaba un mes antes de la prueba (purga)
+        entrenamiento = tabla[tabla.index < pd.Period(f"{ano}-01") - purga]
+        prueba = tabla.loc[str(ano):str(ano + c.ANOS_BLOQUE - 1)]
+        prediccion = prueba[["r", "y", "peso"]].copy()
+        prediccion["prob"] = predecir(entrenamiento, prueba, variables, modelo)
+        prediccion["bloque"] = ano
+        bloques.append(prediccion)
+    return pd.concat(bloques)
+
+
+def auc(prediccion):
+    """Probabilidad de puntuar más alto un mes positivo que uno que no lo es."""
+    return roc_auc_score(prediccion["y"], prediccion["prob"])
 
 
 # ---------------------------------------------------------------------------
