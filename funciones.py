@@ -9,9 +9,14 @@ import zipfile
 
 import numpy as np
 import pandas as pd
+import statsmodels.api as sm
+from scipy.stats import norm
+from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import roc_auc_score
+from sklearn.metrics import log_loss, roc_auc_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 import config as c
 
@@ -212,50 +217,116 @@ def datos_del_modelo(factor):
     # Peso: tamaño de la rentabilidad entre la volatilidad del factor. Solo para entrenar
     tabla["peso"] = tabla["r"].abs() / cargar("nucleo.csv")[f"{factor}_vol"].shift(1)
     tabla["ret12"] = cargar("nucleo_z.csv")[f"{factor}_ret12"].shift(1)
+    return tabla.join(cargar(f"compuestos_{factor}.csv").shift(1))
+
+
+def anadir_interacciones(tabla, compuestos):
+    """Añade el producto de cada compuesto por la rentabilidad a doce meses."""
+    tabla = tabla.copy()
+    for v in compuestos:
+        tabla[f"{v}_x_ret12"] = tabla[v] * tabla["ret12"]
     return tabla
 
 
-def predecir(entrenamiento, prueba, variables, modelo):
-    """Entrena un modelo y devuelve la probabilidad de cada mes de prueba.
-
-    Modelos: "tasa base" (sin variables), "logistica", "logistica L2" y "gbm".
-    """
-    y = entrenamiento["y"]
+def entrenar(entrenamiento, variables, modelo):
+    """Entrena un modelo: "tasa base", "logistica", "logistica L2" o "gbm"."""
+    X, y = entrenamiento[variables], entrenamiento["y"]
     pesos = entrenamiento["peso"] / entrenamiento["peso"].mean()        # media igual a 1
     if modelo == "tasa base":
-        return np.average(y, weights=pesos)         # proporción de meses positivos
-
-    X, X_prueba = entrenamiento[variables], prueba[variables]
+        # Sin variables: siempre predice la proporción de meses positivos del entrenamiento
+        return DummyClassifier().fit(X, y, sample_weight=pesos)
     if modelo == "gbm":
-        clasificador = GradientBoostingClassifier(**c.GBM)
-    else:
-        # Misma escala para todas las variables, calculada solo con el entrenamiento
-        media, desviacion = X.mean(), X.std(ddof=0)
-        X, X_prueba = (X - media) / desviacion, (X_prueba - media) / desviacion
-        # Con C infinito no hay penalización
-        clasificador = LogisticRegression(C=c.C_L2 if modelo == "logistica L2" else np.inf,
-                                          max_iter=1000)
-    clasificador.fit(X, y, sample_weight=pesos)
-    return clasificador.predict_proba(X_prueba)[:, 1]       # columna 1: probabilidad de y = 1
+        return GradientBoostingClassifier(**c.GBM).fit(X, y, sample_weight=pesos)
+    # StandardScaler deja todas las variables en la misma escala. Guarda la media y la
+    # desviación del entrenamiento y usa esas mismas al predecir.
+    # Con C infinito la logística no tiene penalización
+    C = c.C_L2 if modelo == "logistica L2" else np.inf
+    logistica = make_pipeline(StandardScaler(), LogisticRegression(C=C, max_iter=1000))
+    return logistica.fit(X, y, logisticregression__sample_weight=pesos)
+
+
+def dividir_en_bloques(tabla, primer_ano=c.PRIMER_BLOQUE, purga=c.PURGA):
+    """Da el año inicial, el entrenamiento y la prueba de cada bloque de cinco años."""
+    for ano in range(primer_ano, tabla.index[-1].year + 1, c.ANOS_BLOQUE):
+        # El entrenamiento crece en cada bloque y deja un mes libre antes de la prueba (purga)
+        entrenamiento = tabla[tabla.index < pd.Period(f"{ano}-01") - purga]
+        prueba = tabla.loc[str(ano):str(ano + c.ANOS_BLOQUE - 1)]
+        yield ano, entrenamiento, prueba
 
 
 def walk_forward(tabla, variables, modelo, primer_ano=c.PRIMER_BLOQUE, purga=c.PURGA):
-    """Predice cada bloque de cinco años con un modelo entrenado solo con el pasado."""
-    bloques = []
-    for ano in range(primer_ano, tabla.index[-1].year + 1, c.ANOS_BLOQUE):
-        # El entrenamiento crece en cada bloque y acaba un mes antes de la prueba (purga)
-        entrenamiento = tabla[tabla.index < pd.Period(f"{ano}-01") - purga]
-        prueba = tabla.loc[str(ano):str(ano + c.ANOS_BLOQUE - 1)]
+    """Predice cada bloque con un modelo entrenado solo con meses anteriores."""
+    predicciones = []
+    for ano, entrenamiento, prueba in dividir_en_bloques(tabla, primer_ano, purga):
+        entrenado = entrenar(entrenamiento, variables, modelo)
         prediccion = prueba[["r", "y", "peso"]].copy()
-        prediccion["prob"] = predecir(entrenamiento, prueba, variables, modelo)
+        # La columna 1 es la probabilidad de que la etiqueta sea 1
+        prediccion["prob"] = entrenado.predict_proba(prueba[variables])[:, 1]
         prediccion["bloque"] = ano
-        bloques.append(prediccion)
-    return pd.concat(bloques)
+        predicciones.append(prediccion)
+    return pd.concat(predicciones)
 
 
 def auc(prediccion):
     """Probabilidad de puntuar más alto un mes positivo que uno que no lo es."""
     return roc_auc_score(prediccion["y"], prediccion["prob"])
+
+
+def auc_por_bloque(prediccion):
+    return pd.Series({bloque: auc(p) for bloque, p in prediccion.groupby("bloque")})
+
+
+def perdida(prediccion):
+    """Log-loss: mide si las probabilidades son correctas. Cuanto menor, mejor."""
+    return log_loss(prediccion["y"], prediccion["prob"], labels=[0, 1])
+
+
+def auc_de_las_sombras(tabla, modelo, variables, desplazadas):
+    """AUC de la validación completa con las columnas `desplazadas` movidas k meses."""
+    compuestos = [v for v in desplazadas if v != "ret12"]
+    resultado = []
+    for k in range(c.MIN_DESPLAZAMIENTO, len(tabla) - c.MIN_DESPLAZAMIENTO + 1):
+        sombra = tabla.copy()
+        sombra[desplazadas] = np.roll(tabla[desplazadas], k, axis=0)
+        sombra = anadir_interacciones(sombra, compuestos)
+        resultado.append(auc(walk_forward(sombra, variables, modelo)))
+    return np.array(resultado)
+
+
+# ---------------------------------------------------------------------------
+# Estrategia: de la probabilidad a la posición (apartado 3.3.8)
+# ---------------------------------------------------------------------------
+
+def posicion_umbral(prob):
+    """1 (mantener el factor) si la probabilidad es mayor que 0,5 y 0 (salir) si no."""
+    return (prob > 0.5).astype(float)
+
+
+def posicion_escalada(prob):
+    """Tamaño de apuesta de López de Prado: cuanto más segura la predicción, más posición."""
+    z = (prob - 0.5) / np.sqrt(prob * (1 - prob))       # distancia a 0,5, en desviaciones típicas
+    tamano = 2 * norm.cdf(z) - 1                        # pasa esa distancia a un valor de 0 a 1
+    return tamano * posicion_umbral(prob)               # cero si la probabilidad no pasa de 0,5
+
+
+def posicion_volatilidad(r, volatilidad_factor):
+    """Referencia: más posición cuando la volatilidad reciente del factor es baja."""
+    # Inversa de la volatilidad conocida al cierre del mes anterior
+    posicion = (1 / volatilidad_factor.shift(1)).reindex(r.index)
+    # Se multiplica por una constante para tener la misma volatilidad que el factor sin filtrar
+    return posicion * r.std() / (posicion * r).std()
+
+
+def costes(posicion):
+    """Coste de cada mes: 10 puntos básicos por el cambio de posición."""
+    # Antes del primer mes no se tiene el factor: el primer cambio es la posición inicial
+    cambio = posicion.diff().abs().fillna(posicion.iloc[0])
+    return c.COSTE * cambio
+
+
+def rentabilidad_neta(r, posicion):
+    """Rentabilidad de la estrategia después de costes."""
+    return posicion * r - costes(posicion)
 
 
 # ---------------------------------------------------------------------------
@@ -272,3 +343,51 @@ def maxima_caida(r):
     valor = (1 + r / 100).cumprod()         # valor de una unidad invertida al principio
     # cummax() es el máximo alcanzado hasta cada mes
     return (valor / valor.cummax() - 1).min() * 100
+
+
+def metricas(neta, posicion):
+    """Medidas de una estrategia que aparecen en las tablas 4.5.1 y 4.5.2."""
+    return {
+        "Rentabilidad anual (%)": neta.mean() * 12,
+        "Volatilidad anual (%)": neta.std() * np.sqrt(12),
+        "Sharpe": sharpe(neta),
+        "t de la media": neta.mean() / neta.std() * np.sqrt(len(neta)),
+        "Máxima caída (%)": maxima_caida(neta),
+        "Exposición media": posicion.mean(),
+        "Meses fuera": (posicion == 0).sum(),
+        "Coste anual (%)": costes(posicion).mean() * 12,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Comparación de dos ratios de Sharpe (apartado 3.4.2)
+# ---------------------------------------------------------------------------
+
+def retardos(n):
+    """Meses de autocorrelación que se tienen en cuenta: regla de Newey y West (1994)."""
+    return int(4 * (n / 100) ** (2 / 9))
+
+
+def aportacion_al_sharpe(r):
+    """Lo que aporta cada mes al Sharpe mensual. La media de la serie es el propio Sharpe.
+
+    Un mes suma si su rentabilidad es alta (z) y resta si se aleja mucho de la media (z al
+    cuadrado), porque eso aumenta la volatilidad. Sale de derivar media / desviación típica.
+    """
+    s = r.mean() / r.std(ddof=0)
+    z = (r - r.mean()) / r.std(ddof=0)
+    return s + z - s / 2 * (z ** 2 - 1)
+
+
+def ledoit_wolf(a, b):
+    """Test de Ledoit y Wolf. Devuelve la diferencia de Sharpe anual (a - b) y su p-valor.
+
+    Se contrasta si la media de la diferencia entre las aportaciones es cero. Una regresión
+    solo con constante calcula esa media, y los errores de Newey y West tienen en cuenta la
+    autocorrelación y los cambios de volatilidad. Al restar mes a mes, también se tiene en
+    cuenta que las dos estrategias están correlacionadas.
+    """
+    diferencia = (aportacion_al_sharpe(a) - aportacion_al_sharpe(b)).to_numpy()
+    modelo = sm.OLS(diferencia, np.ones(len(diferencia))).fit(
+        cov_type="HAC", cov_kwds={"maxlags": retardos(len(diferencia))})
+    return modelo.params[0] * np.sqrt(12), modelo.pvalues[0]

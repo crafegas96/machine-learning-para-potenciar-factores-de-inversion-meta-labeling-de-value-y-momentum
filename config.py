@@ -2,12 +2,11 @@
 
 from pathlib import Path
 
-# Carpetas (Git las ignora: los datos se descargan y las figuras se generan)
+# Carpetas de datos (Git las ignora: los datos se descargan)
 RAIZ = Path(__file__).parent
 FRENCH = RAIZ / "data" / "raw" / "french"
 FRED = RAIZ / "data" / "raw" / "fred_md"
 PREPARADOS = RAIZ / "data" / "preparados"
-FIGURAS = RAIZ / "figuras"
 
 # Periodos (apartado 3.1.5). Son los meses de la rentabilidad que se predice
 DESCUBRIMIENTO = ("1970-01", "1999-12")
@@ -53,3 +52,13 @@ GBM = {
     "learning_rate": 0.05,  # cuánto corrige cada árbol a los anteriores
     "random_state": 0,      # semilla fija, para que el resultado se pueda repetir
 }
+
+# Compuestos de cada factor: dos del núcleo y uno por cada grupo de FRED-MD (apartado 3.2.2)
+COMPUESTOS_NUCLEO = {"Mom": ["volatilidad", "estado_mercado"], "HML": ["volatilidad", "valoracion"]}
+COMPUESTOS_FRED = [f"grupo_{g}" for g in range(1, 9)]
+
+# Importancia y poda (apartado 3.3.7)
+SOMBRAS_PODA = [60, 120, 180]   # meses que se desplazan los tres compuestos sombra
+
+# Estrategia (apartado 3.3.8)
+COSTE = 0.10                # 10 puntos básicos por cambiar toda la posición, en porcentaje

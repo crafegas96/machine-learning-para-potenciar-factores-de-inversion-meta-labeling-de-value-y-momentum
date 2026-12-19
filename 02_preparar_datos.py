@@ -1,12 +1,11 @@
 """Paso 2. Revisa y prepara los datos (apartados 3.1, 3.2.1 y 4.1 de la memoria).
 
-Muestra las tablas 4.1.1 y 4.1.2, guarda la figura 4.1.1 y deja en
-data/preparados los ficheros que utilizan los scripts siguientes.
+Muestra las tablas 4.1.1 y 4.1.2 y deja en data/preparados los
+ficheros que utilizan los scripts siguientes.
 
 Uso: python 02_preparar_datos.py
 """
 
-import matplotlib.pyplot as plt
 import pandas as pd
 
 import config as c
@@ -117,20 +116,3 @@ v = nucleo.loc[inicio:fin]
 print("\nTabla 4.1.2. Variables núcleo")
 print(v.agg(["mean", "std", "min", "max"]).T.round(2).to_string())
 print("Meses bajistas:", int(v["bajista"].sum()))
-
-# ---------------------------------------------------------------------------
-# 7. Figura 4.1.1
-# ---------------------------------------------------------------------------
-
-fig, ax = plt.subplots(figsize=(8, 4))
-for factor in r:
-    ax.plot(r.index.to_timestamp(), (1 + r[factor] / 100).cumprod(), label=factor, lw=1.2)
-for ano in (1975, 1985, 1995):          # bloques de prueba alternos
-    ax.axvspan(pd.Timestamp(f"{ano}-01-01"), pd.Timestamp(f"{ano + 5}-01-01"), color="0.92", zorder=0)
-ax.set_yscale("log")
-ax.set_ylabel("Riqueza acumulada, base 1 (escala log)")
-ax.set_title("Factores en el descubrimiento, 1970–1999 (sombreado: bloques de prueba alternos)")
-ax.legend(frameon=False)
-fig.tight_layout()
-c.FIGURAS.mkdir(exist_ok=True)
-fig.savefig(c.FIGURAS / "figura_4.1.1.png", dpi=150)

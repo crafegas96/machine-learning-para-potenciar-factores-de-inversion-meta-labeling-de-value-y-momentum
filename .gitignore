@@ -1,6 +1,5 @@
 # En el repositorio solo hay código: los datos se descargan y los resultados están en la memoria
 data/
-figuras/
 
 # Entorno de Python
 .venv/

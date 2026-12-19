@@ -59,8 +59,8 @@ def compuestos_del_nucleo(z):
 
 def regresion(y, x):
     """Regresión y = a + b·x con errores de Newey y West. Devuelve b, su t y su p-valor."""
-    retardos = int(4 * (len(y) / 100) ** (2 / 9))       # regla de Newey y West (1994)
-    modelo = sm.OLS(y, sm.add_constant(x)).fit(cov_type="HAC", cov_kwds={"maxlags": retardos})
+    modelo = sm.OLS(y, sm.add_constant(x)).fit(
+        cov_type="HAC", cov_kwds={"maxlags": f.retardos(len(y))})
     return modelo.params[1], modelo.tvalues[1], modelo.pvalues[1]
 
 
