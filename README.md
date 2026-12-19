@@ -2,7 +2,7 @@
 
 **Meta-labeling de value y momentum con variables macroeconómicas**
 
-Código del Trabajo Final de Máster de Carles Rafegas Bueno (Máster en Ciencia de Datos, UOC).
+Código del Trabajo Final de Máster.
 
 Este repositorio contiene solo el código. Los resultados y su explicación están en la memoria. Los datos se descargan con el primer script.
 
@@ -14,6 +14,8 @@ Con Python 3.12:
 pip install -r requirements.txt
 python 01_descargar_datos.py
 python 02_preparar_datos.py
+python 03_tiempo_real.py
+python 04_cribado.py
 ```
 
 Los scripts se ejecutan en orden. Cada uno muestra sus tablas por pantalla y guarda las figuras en `figuras/`.
@@ -26,6 +28,8 @@ Los scripts se ejecutan en orden. Cada uno muestra sus tablas por pantalla y gua
 | `funciones.py` | Funciones que usan varios scripts | 3.1, 3.2.1 y 3.4.1 |
 | `01_descargar_datos.py` | Descarga los datos de French y de FRED-MD | 3.1.1 |
 | `02_preparar_datos.py` | Revisa los datos y prepara las variables (tablas 4.1.1 y 4.1.2, figura 4.1.1) | 3.1, 3.2.1 y 4.1 |
+| `03_tiempo_real.py` | Revisa las vintages de FRED-MD y prepara el panel en tiempo real | 3.1.4, 3.1.6 y 4.1.5 |
+| `04_cribado.py` | Calcula los compuestos y criba las variables (tablas 4.2.1 a 4.2.3) | 3.2.2 y 4.2 |
 
 ## Datos
 

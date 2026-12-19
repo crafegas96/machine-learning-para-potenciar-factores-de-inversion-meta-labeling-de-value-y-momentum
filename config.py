@@ -38,3 +38,7 @@ DIAS_VOLATILIDAD = 126      # unos seis meses de días hábiles
 DIAS_POR_MES = 21           # pasa la volatilidad diaria a mensual
 MESES_TENDENCIA = 12        # rentabilidad reciente del factor
 MESES_MERCADO = 24          # rentabilidad del mercado que define el mercado bajista
+
+# Cribado y sombras circulares (apartados 3.2.2 y 3.3.5)
+MIN_DESPLAZAMIENTO = 36     # desplazamiento mínimo de las sombras, en meses
+MIN_MESES_TERCILES = 60     # historia mínima para calcular los cortes de los terciles
