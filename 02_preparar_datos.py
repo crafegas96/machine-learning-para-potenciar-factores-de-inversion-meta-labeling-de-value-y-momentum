@@ -80,22 +80,8 @@ f.guardar(fred, "fred_z.csv")
 inicio, fin = c.DESCUBRIMIENTO
 r = mensual.loc[inicio:fin, ["HML", "Mom", "Mkt-RF"]]
 
-tabla = pd.DataFrame({
-    "Rentabilidad media anual (%)": r.mean() * 12,
-    "Volatilidad anual (%)": r.std() * 12 ** 0.5,
-    "Ratio de Sharpe anual": f.sharpe(r),
-    "t de la media": r.mean() / (r.std() / len(r) ** 0.5),
-    "Asimetría": r.skew(),
-    "Curtosis (exceso)": r.kurt(),
-    "Peor mes (%)": r.min(),
-    "Fecha del peor mes": r.idxmin(),
-    "Mejor mes (%)": r.max(),
-    "Fecha del mejor mes": r.idxmax(),
-    "Meses con rentabilidad positiva (%)": (r > 0).mean() * 100,
-    "Máxima caída (%)": f.maxima_caida(r),
-})
 print("\nTabla 4.1.1. Estadísticos de los factores")
-print(tabla.round(2).T.to_string())
+print(f.estadisticos(r).round(2).T.to_string())
 
 print("\nCorrelaciones")
 print(r.corr().round(2).to_string())

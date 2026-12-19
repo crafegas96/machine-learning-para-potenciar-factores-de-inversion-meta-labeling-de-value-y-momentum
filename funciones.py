@@ -281,7 +281,7 @@ def perdida(prediccion):
     return log_loss(prediccion["y"], prediccion["prob"], labels=[0, 1])
 
 
-def auc_de_las_sombras(tabla, modelo, variables, desplazadas):
+def auc_de_las_sombras(tabla, modelo, variables, desplazadas, primer_ano=c.PRIMER_BLOQUE):
     """AUC de la validación completa con las columnas `desplazadas` movidas k meses."""
     compuestos = [v for v in desplazadas if v != "ret12"]
     resultado = []
@@ -289,7 +289,7 @@ def auc_de_las_sombras(tabla, modelo, variables, desplazadas):
         sombra = tabla.copy()
         sombra[desplazadas] = np.roll(tabla[desplazadas], k, axis=0)
         sombra = anadir_interacciones(sombra, compuestos)
-        resultado.append(auc(walk_forward(sombra, variables, modelo)))
+        resultado.append(auc(walk_forward(sombra, variables, modelo, primer_ano)))
     return np.array(resultado)
 
 
@@ -345,8 +345,26 @@ def maxima_caida(r):
     return (valor / valor.cummax() - 1).min() * 100
 
 
+def estadisticos(r):
+    """Estadísticos de los factores: tablas 4.1.1 y 4.7.1. `r` tiene una columna por factor."""
+    return pd.DataFrame({
+        "Rentabilidad media anual (%)": r.mean() * 12,
+        "Volatilidad anual (%)": r.std() * 12 ** 0.5,
+        "Ratio de Sharpe anual": sharpe(r),
+        "t de la media": r.mean() / (r.std() / len(r) ** 0.5),
+        "Asimetría": r.skew(),
+        "Curtosis (exceso)": r.kurt(),
+        "Peor mes (%)": r.min(),
+        "Fecha del peor mes": r.idxmin(),
+        "Mejor mes (%)": r.max(),
+        "Fecha del mejor mes": r.idxmax(),
+        "Meses con rentabilidad positiva (%)": (r > 0).mean() * 100,
+        "Máxima caída (%)": maxima_caida(r),
+    })
+
+
 def metricas(neta, posicion):
-    """Medidas de una estrategia que aparecen en las tablas 4.5.1 y 4.5.2."""
+    """Medidas de una estrategia que aparecen en las tablas 4.5.1, 4.5.2 y 4.7.3."""
     return {
         "Rentabilidad anual (%)": neta.mean() * 12,
         "Volatilidad anual (%)": neta.std() * np.sqrt(12),
